@@ -89,6 +89,61 @@ export const deleteModel = createFrameActionAsyncThunk("models/delete", async (m
     return json.data.id;
 });
 
+export const exportModel = createFrameActionAsyncThunk("models/export", async (modelId, { rejectWithValue }) => {
+    const url = `${API_URL}/api/models/${modelId}/export`;
+    const headers = getHeaders();
+
+    const response = await fetch(url, {
+        headers,
+    });
+    if (!response.ok) {
+        return await rejector(response, rejectWithValue);
+    }
+    const json = await response.json();
+    if (json.is_error) {
+        return await rejector(response, rejectWithValue);
+    }
+    return json.data;
+});
+
+export const importModel = createFrameActionAsyncThunk("models/import", async (modelData, { rejectWithValue }) => {
+    const url = `${API_URL}/api/models/import`;
+    const headers = getHeaders();
+
+    const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(modelData),
+    });
+    if (!response.ok) {
+        return await rejector(response, rejectWithValue);
+    }
+    const json = await response.json();
+    if (json.is_error) {
+        return await rejector(response, rejectWithValue);
+    }
+    return { id: json.data.id, name: modelData.name };
+});
+
+export const mergeModel = createFrameActionAsyncThunk("models/merge", async ({ modelId, modelData }, { rejectWithValue }) => {
+    const url = `${API_URL}/api/models/${modelId}/import`;
+    const headers = getHeaders();
+
+    const response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(modelData),
+    });
+    if (!response.ok) {
+        return await rejector(response, rejectWithValue);
+    }
+    const json = await response.json();
+    if (json.is_error) {
+        return await rejector(response, rejectWithValue);
+    }
+    return json.data.id;
+});
+
 const modelsSlice = createSlice({
     name: "models",
     initialState: {
@@ -124,6 +179,17 @@ const modelsSlice = createSlice({
                 if (index > -1) {
                     state.data.splice(index, 1);
                 }
+            })
+            .addCase(importModel.pending, (state) => {
+                state.status = LOAD_STATUSES.LOADING;
+            })
+            .addCase(importModel.fulfilled, (state, action) => {
+                state.status = LOAD_STATUSES.SUCCESS;
+                state.data.push(action.payload);
+            })
+            .addCase(importModel.rejected, (state, action) => {
+                state.status = LOAD_STATUSES.SUCCESS;
+                state.error = action.payload;
             });
     },
 });

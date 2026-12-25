@@ -1,12 +1,19 @@
 import { useSelector, useDispatch } from "react-redux";
-import { Button, Col, Dropdown, Menu, Row, Skeleton, Modal, Form, theme, Empty } from "antd";
+import { Button, Col, Dropdown, Menu, Row, Skeleton, Modal, Form, theme, Empty, message } from "antd";
 import { useParams, useNavigate, useMatches } from "react-router-dom";
 import { LOAD_STATUSES } from "../GLOBAL";
-import { useEffect } from "react";
-import { createModel, deleteModel, loadModels } from "../redux/stores/modelsStore";
+import { useEffect, useRef } from "react";
+import { createModel, deleteModel, exportModel, importModel, mergeModel } from "../redux/stores/modelsStore";
+import { loadResourceTypes } from "../redux/stores/resourceTypesStore";
+import { loadResources } from "../redux/stores/resourcesStore";
+import { loadTemplates } from "../redux/stores/templatesStore";
+import { loadTemplateUsages } from "../redux/stores/templateUsagesStore";
+import { loadFuncs } from "../redux/stores/funcsStore";
+import { loadImports } from "../redux/stores/importsStore";
+import { download } from "../utils/DownloadText";
 
 import "./ModelsMenu.css";
-import { CopyOutlined, DashOutlined, DeleteOutlined, PlusCircleFilled, PlusOutlined, SaveOutlined, UploadOutlined } from "@ant-design/icons";
+import { CopyOutlined, DashOutlined, DeleteOutlined, DownloadOutlined, PlusCircleFilled, PlusOutlined, SaveOutlined, UploadOutlined } from "@ant-design/icons";
 import CreateModelForm from "./models/forms/CreateModelForm";
 
 export default () => {
@@ -19,6 +26,8 @@ export default () => {
     const [createForm] = Form.useForm();
     const matches = useMatches();
     const createOpen = Boolean(matches.find((match) => /models\/new/g.test(match.pathname)));
+    const fileInputRef = useRef(null);
+    const fileActionRef = useRef(null);
 
     const {
         token: { colorInfoText },
@@ -31,9 +40,19 @@ export default () => {
             icon: <SaveOutlined />,
         },
         {
+            key: "downloadJson",
+            label: "Скачать JSON",
+            icon: <DownloadOutlined />,
+        },
+        {
             key: "duplicate",
             label: "Дублировать",
             icon: <CopyOutlined />,
+        },
+        {
+            key: "mergeJson",
+            label: "Дозагрузить из JSON",
+            icon: <UploadOutlined />,
         },
         {
             key: "delete",
@@ -45,6 +64,82 @@ export default () => {
 
     const handleExport = (model) => {
         navigate(`/evaluate/translation/${model.id}`);
+    };
+
+    const handleDownloadJson = async (model) => {
+        try {
+            const data = await dispatch(exportModel(model.id)).unwrap();
+            download(`${model.name}.json`, JSON.stringify(data, null, 2));
+            message.success("Модель сохранена в JSON-файл");
+        } catch (e) {
+            message.error(e?.message || "Не удалось сохранить модель в JSON");
+        }
+    };
+
+    const handleImportModel = () => {
+        fileActionRef.current = { type: "import" };
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+            fileInputRef.current.click();
+        }
+    };
+
+    const handleMergeModel = (model) => {
+        fileActionRef.current = { type: "merge", model };
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+            fileInputRef.current.click();
+        }
+    };
+
+    const handleFileChange = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        const action = fileActionRef.current;
+        fileActionRef.current = null;
+        if (!file || !action) {
+            return;
+        }
+
+        let modelData;
+        try {
+            modelData = JSON.parse(await file.text());
+        } catch (e) {
+            message.error(`Не удалось прочитать JSON-файл: ${e.message}`);
+            return;
+        }
+        if (!modelData || typeof modelData !== "object" || Array.isArray(modelData)) {
+            message.error("Файл должен содержать JSON-объект с описанием модели");
+            return;
+        }
+        if (typeof modelData.name !== "string" || !modelData.name.trim()) {
+            message.error("В JSON-файле не указано название модели");
+            return;
+        }
+
+        try {
+            if (action.type === "import") {
+                const result = await dispatch(importModel(modelData)).unwrap();
+                message.success(`Модель «${modelData.name}» загружена`);
+                navigate(`/models/${result.id}`);
+            } else if (action.type === "merge") {
+                const model = action.model;
+                await dispatch(mergeModel({ modelId: model.id, modelData })).unwrap();
+                if (parseInt(params.modelId) === model.id) {
+                    await Promise.all([
+                        dispatch(loadResourceTypes(model.id)),
+                        dispatch(loadResources(model.id)),
+                        dispatch(loadTemplates(model.id)),
+                        dispatch(loadTemplateUsages(model.id)),
+                        dispatch(loadFuncs(model.id)),
+                        dispatch(loadImports(model.id)),
+                    ]);
+                }
+                message.success(`Сущности дозагружены в модель «${model.name}»`);
+            }
+        } catch (e) {
+            message.error(e?.message || "Не удалось загрузить модель из JSON");
+        }
     };
 
     const handleDelete = async (model) => {
@@ -70,7 +165,9 @@ export default () => {
 
     const dropdownHandlers = {
         export: handleExport,
+        downloadJson: handleDownloadJson,
         duplicate: (model) => console.log(model),
+        mergeJson: handleMergeModel,
         delete: confirmDelete,
     };
 
@@ -131,6 +228,7 @@ export default () => {
 
     return models.status === LOAD_STATUSES.SUCCESS ? (
         <div className="sider-model-menu-wrapper">
+            <input ref={fileInputRef} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={handleFileChange} />
             <div>
                 {items?.length ? (
                     <Menu onSelect={({ key }) => navigate(`/models/${key}`)} className="sider-model-menu" selectedKeys={[currentModelId]} items={items} />
@@ -146,7 +244,7 @@ export default () => {
                 </Button>
             </div>
             <div>
-                <Button icon={<UploadOutlined />} style={{ width: "100%" }}>
+                <Button icon={<UploadOutlined />} onClick={handleImportModel} style={{ width: "100%" }}>
                     Загрузить модель
                 </Button>
             </div>
