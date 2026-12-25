@@ -3,7 +3,7 @@ import { Button, Col, Dropdown, Menu, Row, Skeleton, Modal, Form, theme, Empty, 
 import { useParams, useNavigate, useMatches } from "react-router-dom";
 import { LOAD_STATUSES } from "../GLOBAL";
 import { useEffect, useRef } from "react";
-import { createModel, deleteModel, exportModel, importModel, mergeModel } from "../redux/stores/modelsStore";
+import { createModel, deleteModel, exportModel, importModel, loadModels, mergeModel } from "../redux/stores/modelsStore";
 import { loadResourceTypes } from "../redux/stores/resourceTypesStore";
 import { loadResources } from "../redux/stores/resourcesStore";
 import { loadTemplates } from "../redux/stores/templatesStore";
