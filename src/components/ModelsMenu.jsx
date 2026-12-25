@@ -45,11 +45,6 @@ export default () => {
             icon: <DownloadOutlined />,
         },
         {
-            key: "duplicate",
-            label: "Дублировать",
-            icon: <CopyOutlined />,
-        },
-        {
             key: "mergeJson",
             label: "Дозагрузить из JSON",
             icon: <UploadOutlined />,
